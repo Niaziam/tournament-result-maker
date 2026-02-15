@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tournament listing</title>
+    <!-- Tailwind + inter -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
+      rel="stylesheet"
+    />
+    <!-- html2canvas + SortableJS for drag & drop -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <style>
+      * {
+        font-family: "Inter", sans-serif;
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      /* CUT CORNERS - keep your original design */
+      .cut-corners {
+        clip-path: polygon(
+          0 0,
+          calc(100% - 20px) 0,
+          100% 20px,
+          100% 100%,
+          20px 100%,
+          0 calc(100% - 20px)
+        );
+        position: relative;
+        z-index: 1;
+      }
+      .cut-corners-light {
+        clip-path: polygon(
+          12px 0,
+          100% 0,
+          100% calc(100% - 12px),
+          calc(100% - 12px) 100%,
+          0 100%,
+          0 12px
+        );
+      }
+
+      /* main card background */
+      #captureArea {
+        background: #1a1530;
+        background: radial-gradient(ellipse at 30% 40%, #252041, #120e20);
+        border: 2px solid #f97316;
+        box-shadow: 16px 16px 0 #0d0a18;
+      }
+
+      /* ranking row - keep your original design with drag handle */
+      .ranking-row {
+        background: rgba(15, 10, 25, 0.9);
+        border-left: 6px solid #f97316;
+        margin-bottom: 10px;
+        padding: 8px 12px 8px 8px;
+        border-radius: 0 16px 16px 0;
+        box-shadow:
+          0 6px 0 #0b0817,
+          0 0 0 1px rgba(249, 115, 22, 0.3);
+        display: grid;
+        grid-template-columns: 0.5fr 1fr 2fr 1fr 1.5fr 1.5fr 1.5fr 0.8fr;
+        gap: 4px;
+        align-items: center;
+        cursor: grab;
+        transition:
+          transform 0.1s,
+          box-shadow 0.1s;
+      }
+
+      .ranking-row:active {
+        cursor: grabbing;
+        opacity: 0.9;
+        box-shadow:
+          0 8px 0 #0b0817,
+          0 0 0 2px #f97316;
+      }
+
+      /* drag handle style */
+      .drag-handle {
+        color: #f97316;
+        font-size: 1.2rem;
+        line-height: 1;
+        text-align: center;
+        user-select: none;
+        opacity: 0.7;
+      }
+
+      /* editable cells */
+      .cell-editable {
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 0.25rem 0.3rem;
+        transition: 0.1s;
+        display: inline-block;
+        width: 100%;
+        line-height: 1.4;
+        text-align: inherit;
+      }
+      .cell-editable:focus {
+        outline: none;
+        border-color: #f97316;
+        background: rgba(249, 115, 22, 0.2);
+        box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.4);
+      }
+
+      /* header layout - CHIPS AT VERY TOP */
+      .chips-top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 1px solid rgba(249, 115, 22, 0.3);
+        width: 100%;
+      }
+
+      /* title section below chips */
+      .title-section {
+        margin-bottom: 2rem;
+      }
+
+      /* grid header - adjusted for drag handle */
+      .grid-header {
+        display: grid;
+        grid-template-columns: 0.5fr 1fr 2fr 1fr 1.5fr 1.5fr 1.5fr 0.8fr;
+        gap: 4px;
+        padding: 0 12px 0 8px;
+        margin-bottom: 12px;
+        color: #fbbf24;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      /* ===== CHIP STYLE - NO BACKGROUND, NO BORDER, just text ===== */
+      .chip-style {
+        background: transparent !important;
+        border: none !important;
+        color: #fbbf24 !important;
+        font-weight: 700 !important;
+        font-size: 1rem !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.5px !important;
+      }
+
+      /* remove chip button */
+      .remove-chip {
+        font-size: 1.2rem;
+        line-height: 1;
+        opacity: 0.7;
+        transition: 0.1s;
+        color: #f97316;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        padding: 0 2px;
+      }
+      .remove-chip:hover {
+        opacity: 1;
+        color: #ffa500;
+      }
+
+      /* ===== SIGNATURE BLOCK - NO BACKGROUND, NO BORDER ===== */
+      .signature-block {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        font-weight: 500;
+      }
+
+      .signature-block span {
+        color: #ffb085;
+      }
+
+      #editableSignature {
+        color: #fbbf24 !important;
+        font-weight: 700;
+      }
+
+      /* class to hide remove buttons during export */
+      .hide-remove .remove-chip,
+      .hide-remove .remove-row {
+        display: none !important;
+      }
+
+      /* ensure cut corners render */
+      .cut-corners,
+      .cut-corners-light {
+        transform: translateZ(0);
+      }
+
+      /* sorting animation */
+      .sortable-ghost {
+        opacity: 0.4;
+        background: #f97316 !important;
+        border-left: 6px solid #fff !important;
+      }
+
+      .sortable-drag {
+        opacity: 0.8;
+        transform: rotate(1deg);
+        box-shadow: 0 15px 20px rgba(0, 0, 0, 0.5) !important;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-[#070512] min-h-screen flex items-center justify-center p-4 md:p-6 text-white"
+  >
+    <div class="w-full max-w-4xl mx-auto flex flex-col gap-5">
+      <!-- MAIN CAPTURE AREA - everything inside gets exported -->
+      <div
+        id="captureArea"
+        class="cut-corners p-5 md:p-7 relative"
+        style="border: 2px solid #f97316"
+      >
+        <!-- CHIPS AT THE VERY TOP - positioned properly -->
+        <div class="chips-top-bar">
+          <div
+            id="chipContainer"
+            class="flex flex-wrap gap-3 items-center justify-end"
+          >
+            <!-- chips injected via js -->
+          </div>
+        </div>
+
+        <!-- TITLE SECTION (below chips) -->
+        <div class="title-section">
+          <span
+            class="text-xs uppercase tracking-wider text-orange-300/50 ml-1 font-mono"
+            >tournament</span
+          >
+          <div
+            contenteditable="true"
+            id="editableTitle"
+            class="text-4xl md:text-5xl font-black uppercase tracking-tight bg-transparent text-orange-400 leading-tight outline-none ring-0 focus:ring-2 focus:ring-orange-500 px-2 py-1 rounded-md"
+            style="font-weight: 800"
+          >
+            TRYZONEX PONTABLE
+          </div>
+        </div>
+
+        <!-- table header - with drag handle column -->
+        <div class="grid-header">
+          <div>⚡</div>
+          <div>#</div>
+          <div>TEAM</div>
+          <div class="text-center">WIN</div>
+          <div class="text-center">POINT</div>
+          <div class="text-center">KILLS</div>
+          <div class="text-center">TOTAL</div>
+          <div class="text-center"></div>
+        </div>
+
+        <!-- ranking rows container (draggable) -->
+        <div id="rankingList" class="space-y-1">
+          <!-- injected rows -->
+        </div>
+
+        <!-- BOTTOM signature -->
+        <div
+          class="mt-8 pt-4 border-t border-orange-700/40 flex flex-wrap items-center justify-between gap-2"
+        >
+          <div class="text-xs text-orange-300/40">✎ Developed by Niaz⚡</div>
+          <div class="signature-block">
+            <span class="text-orange-400/70 text-sm whitespace-nowrap"
+              >made by</span
+            >
+            <span
+              contenteditable="true"
+              id="editableSignature"
+              class="font-bold text-orange-300 text-base outline-none px-1 rounded-md focus:ring-1 focus:ring-orange-500 bg-transparent"
+              >Pointcalc</span
+            >
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTION BUTTONS (outside capture) -->
+      <div class="flex flex-wrap justify-end gap-3 mt-3">
+        <button
+          id="addChipBtn"
+          class="cut-corners-light bg-orange-800/70 hover:bg-orange-700 px-5 py-2.5 font-semibold text-sm flex items-center gap-2 border border-orange-400 shadow-lg"
+        >
+          ➕ ADD CHIP
+        </button>
+        <button
+          id="addRowBtn"
+          class="cut-corners-light bg-gradient-to-b from-orange-700 to-orange-800 px-6 py-2.5 font-bold text-sm uppercase tracking-wider flex items-center gap-2 border border-orange-400 shadow-xl hover:scale-[1.02]"
+        >
+          ➕ ADD TEAM
+        </button>
+        <button
+          id="exportBtn"
+          class="cut-corners-light bg-gradient-to-b from-orange-500 to-orange-600 px-6 py-2.5 font-bold text-sm uppercase tracking-wider text-black flex items-center gap-2 border border-orange-300 shadow-xl hover:scale-[1.02]"
+        >
+          📸 EXPORT JPG
+        </button>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        // ---------- DATA MODELS ----------
+        let rankingData = [];
+
+        let chipData = [{ text: "SEASON 7" }, { text: "LIVE" }];
+
+        const rankingListEl = document.getElementById("rankingList");
+        const chipContainer = document.getElementById("chipContainer");
+        const addChipBtn = document.getElementById("addChipBtn");
+        const addRowBtn = document.getElementById("addRowBtn");
+        const exportBtn = document.getElementById("exportBtn");
+        const captureArea = document.getElementById("captureArea");
+
+        let sortableInstance = null;
+
+        // ---------- RENDER RANKING ROWS (with drag handle) ----------
+        function renderRows() {
+          let html = "";
+          rankingData.forEach((item, idx) => {
+            const rank = item.rank || String(idx + 1).padStart(2, "0");
+            const team = item.team || "UNKNOWN";
+            const win = item.win || "0";
+            const point = item.point || "0";
+            const kills = item.kills || "0";
+            const total = item.total || "0";
+            html += `
+                    <div class="ranking-row" data-index="${idx}" data-id="${idx}">
+                        <div class="drag-handle">⣿⣿</div>
+                        <div class="text-orange-400 font-bold"><span contenteditable="true" data-field="rank" class="cell-editable text-sm">${rank}</span></div>
+                        <div class="font-medium truncate"><span contenteditable="true" data-field="team" class="cell-editable text-sm">${team}</span></div>
+                        <div class="text-center"><span contenteditable="true" data-field="win" class="cell-editable text-sm">${win}</span></div>
+                        <div class="text-center"><span contenteditable="true" data-field="point" class="cell-editable text-sm">${point}</span></div>
+                        <div class="text-center"><span contenteditable="true" data-field="kills" class="cell-editable text-sm">${kills}</span></div>
+                        <div class="text-center font-semibold text-orange-200"><span contenteditable="true" data-field="total" class="cell-editable text-sm">${total}</span></div>
+                        <div class="text-center"><button class="remove-row text-orange-400/80 hover:text-orange-300 text-base font-bold" data-index="${idx}">✖</button></div>
+                    </div>`;
+          });
+          rankingListEl.innerHTML = html;
+
+          // attach blur events
+          document
+            .querySelectorAll('[contenteditable="true"]')
+            .forEach((cell) => {
+              cell.addEventListener("blur", function (e) {
+                const row = this.closest("[data-index]");
+                if (!row) return;
+                const idx = row.dataset.index;
+                const field = this.dataset.field;
+                if (idx !== undefined && rankingData[idx] && field) {
+                  rankingData[idx][field] = this.innerText.trim() || "0";
+                }
+              });
+              cell.addEventListener("keypress", (e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.target.blur();
+                }
+              });
+            });
+
+          // remove row buttons
+          document.querySelectorAll(".remove-row").forEach((btn) => {
+            btn.addEventListener("click", function () {
+              const idx = this.dataset.index;
+              if (idx !== undefined && rankingData[idx]) {
+                rankingData.splice(idx, 1);
+                renderRows();
+              }
+            });
+          });
+
+          // initialize drag & drop after rendering
+          initSortable();
+        }
+
+        // ---------- INIT SORTABLE (drag & drop) ----------
+        function initSortable() {
+          if (sortableInstance) {
+            sortableInstance.destroy();
+          }
+
+          sortableInstance = new Sortable(rankingListEl, {
+            animation: 200,
+            handle: ".drag-handle",
+            ghostClass: "sortable-ghost",
+            dragClass: "sortable-drag",
+            onEnd: function (evt) {
+              // Update rankingData order based on new DOM order
+              const newOrder = [];
+              const rows = document.querySelectorAll(".ranking-row");
+              rows.forEach((row) => {
+                const index = row.dataset.index;
+                if (index !== undefined && rankingData[index]) {
+                  newOrder.push(rankingData[index]);
+                }
+              });
+              rankingData = newOrder;
+
+              // Update data-index attributes to match new positions
+              rows.forEach((row, newIdx) => {
+                row.dataset.index = newIdx;
+                // Also update remove button data-index
+                const removeBtn = row.querySelector(".remove-row");
+                if (removeBtn) {
+                  removeBtn.dataset.index = newIdx;
+                }
+              });
+            },
+          });
+        }
+
+        // ---------- RENDER CHIPS (at top) ----------
+        function renderChips() {
+          let chipsHtml = "";
+          chipData.forEach((chip, index) => {
+            chipsHtml += `
+                    <div class="chip-style" data-chipindex="${index}">
+                        <span contenteditable="true" class="editable-chip outline-none px-1 min-w-[40px] text-center" data-chipfield="text" style="color: #fbbf24; font-weight: 700;">${chip.text}</span>
+                        <button class="remove-chip" data-chipindex="${index}">✖</button>
+                    </div>`;
+          });
+          chipContainer.innerHTML = chipsHtml;
+
+          // make chips editable
+          document.querySelectorAll(".editable-chip").forEach((span) => {
+            span.addEventListener("blur", function (e) {
+              const parent = this.closest("[data-chipindex]");
+              if (!parent) return;
+              const idx = parent.dataset.chipindex;
+              if (idx !== undefined && chipData[idx]) {
+                chipData[idx].text = this.innerText.trim() || "chip";
+              }
+            });
+            span.addEventListener("keypress", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.target.blur();
+              }
+            });
+          });
+
+          // remove chip
+          document.querySelectorAll(".remove-chip").forEach((btn) => {
+            btn.addEventListener("click", function (e) {
+              e.stopPropagation();
+              const idx = this.dataset.chipindex;
+              if (idx !== undefined && chipData[idx]) {
+                chipData.splice(idx, 1);
+                renderChips();
+              }
+            });
+          });
+        }
+
+        // add chip button
+        addChipBtn.addEventListener("click", () => {
+          chipData.push({ text: "NEW" });
+          renderChips();
+        });
+
+        // add team button
+        addRowBtn.addEventListener("click", () => {
+          const newRank = String(rankingData.length + 1).padStart(2, "0");
+          rankingData.push({
+            rank: newRank,
+            team: "NEW TEAM",
+            win: "00",
+            point: "00",
+            kills: "00",
+            total: "00",
+          });
+          renderRows();
+        });
+
+        // EXPORT JPG - with cross signs hidden
+        exportBtn.addEventListener("click", () => {
+          // Add class to hide remove buttons
+          captureArea.classList.add("hide-remove");
+
+          html2canvas(captureArea, {
+            scale: 2.4,
+            backgroundColor: "#1a1530",
+            allowTaint: false,
+            logging: false,
+            windowWidth: captureArea.scrollWidth,
+          })
+            .then((canvas) => {
+              // Remove the hide class after capture
+              captureArea.classList.remove("hide-remove");
+
+              const link = document.createElement("a");
+              link.download = "tryzonex-dragable.jpg";
+              link.href = canvas.toDataURL("image/jpeg", 0.98);
+              link.click();
+            })
+            .catch((err) => {
+              captureArea.classList.remove("hide-remove");
+              alert("Export error: " + err);
+            });
+        });
+
+        // initial render
+        renderRows();
+        renderChips();
+      })();
+    </script>
+
+    <!-- tiny adjustments -->
+    <style>
+      .ranking-row div {
+        padding: 0 2px;
+      }
+      [contenteditable="true"]:empty:before {
+        content: "0";
+        color: #6b5b7c;
+      }
+      /* chips top bar alignment */
+      .chips-top-bar {
+        min-height: 3rem;
+      }
+      .chip-style {
+        margin: 0 2px;
+      }
+      /* drag handle styling */
+      .drag-handle {
+        font-size: 1.2rem;
+        letter-spacing: -2px;
+      }
+    </style>
+  </body>
+</html>
